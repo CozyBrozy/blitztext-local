@@ -148,7 +148,7 @@ Nach dem Start das Protokoll `%APPDATA%/Blitztext/blitztext.log` pruefen. Fuer d
 
 ## Gesichertes Gespraech fortsetzen
 
-Vor Eingriffen zuerst `microphone.wav`, `computer.wav` und das bisherige Markdown aus dem betroffenen Aufnahmeordner in einen privaten Recovery-Ordner ausserhalb des Repos kopieren. Audio-Pruefsummen mit den Originalen vergleichen. Ein Aufnahmeordner liegt unter `%TEMP%/BlitztextConversation/<Aufnahme-ID>`; die zugehoerige Aufnahme anhand Zeit und Dauer bestimmen. Aktive Aufnahmen zuerst beenden lassen. Gesicherte Audios unveraendert behalten.
+Vor Eingriffen zuerst `microphone.wav`, `computer.wav` und das bisherige Markdown in einen privaten Recovery-Ordner ausserhalb des Repos kopieren. Audio-Pruefsummen mit den Originalen vergleichen. Neue Aufnahmeordner liegen unter `%LOCALAPPDATA%/BlitztextLocal/speaker-jobs/<Aufnahme-ID>`, frühere unter `%TEMP%/BlitztextConversation/<Aufnahme-ID>`. Das laufende Markdown liegt im Ordner `conversations`. Aktive Aufnahmen zuerst beenden lassen. Gesicherte Audios unveraendert behalten.
 
 Das Tool schreibt in eine **neue** Ausgabedatei und erzwingt CUDA. Vorherige Transkripte bleiben erhalten. Denselben Befehl nach einem Abbruch erneut ausfuehren: JSON-Checkpoint wird geladen, fertige Abschnitte werden uebersprungen. Geaenderte Audio-/Modelldateien werden anhand SHA256 zurueckgewiesen. Das Tool erkennt derzeit deutsche Sprache mit festem `de`.
 

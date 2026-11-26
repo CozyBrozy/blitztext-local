@@ -41,7 +41,7 @@ public partial class SettingsWindow : Window
         settings.Language = string.IsNullOrWhiteSpace(LanguageBox.Text) ? "auto" : LanguageBox.Text.Trim();
         try
         {
-            await store.SaveAsync(settings);
+            await store.SaveDialogAsync(settings);
             ConversationRequested?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex) { StatusText.Text = ex.Message; }
@@ -67,7 +67,7 @@ public partial class SettingsWindow : Window
         settings.AutoPaste = AutoPasteBox.IsChecked == true;
         try
         {
-            await store.SaveAsync(settings);
+            await store.SaveDialogAsync(settings);
             SettingsSaved?.Invoke(this, EventArgs.Empty);
             StatusText.Text = "Gespeichert. Fenster schließen und in der gewünschten App diktieren.";
         }

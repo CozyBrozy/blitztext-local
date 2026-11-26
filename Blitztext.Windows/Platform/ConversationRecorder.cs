@@ -19,7 +19,7 @@ public sealed class ConversationRecorder : IDisposable, ILiveConversationAudio
     private bool stopping;
     private bool disposed;
     public TimeSpan Elapsed => clock.Elapsed;
-    public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), "BlitztextConversation", Guid.NewGuid().ToString("N"));
+    public string DirectoryPath { get; } = Path.Combine(SpeakerJobs.Root, Guid.NewGuid().ToString("N"));
     public string OutputName { get; private set; } = "";
     public string MicrophoneName { get; private set; } = "";
     public event EventHandler<string>? CaptureFailed;

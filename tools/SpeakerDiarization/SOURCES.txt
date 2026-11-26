@@ -1,0 +1,12 @@
+Offline speaker diarization for Blitztext
+Runtime: sherpa-onnx 1.12.20 (k2-fsa, Apache-2.0), with ONNX Runtime (Microsoft, MIT).
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.20
+https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+Segmentation: pyannote/segmentation-3.0 (CNRS, MIT), converted to ONNX by sherpa-onnx.
+https://huggingface.co/pyannote/segmentation-3.0
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models
+Embedding: TitaNet-Large (NVIDIA, CC BY 4.0), converted to ONNX by sherpa-onnx.
+https://huggingface.co/nvidia/speakerverification_en_titanet_large
+https://creativecommons.org/licenses/by/4.0/
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models
+Blitztext uses the published ONNX weights without modification.

@@ -3,6 +3,12 @@ using Blitztext.Core.Transcription;
 using Blitztext.Windows.Platform;
 using NAudio.Wave;
 
+if (args is ["--speakers", var model, var syntheticAudio])
+{
+    await SpeakerConversationSmoke.RunAsync(model, syntheticAudio);
+    return;
+}
+
 var temp = Path.Combine(Path.GetTempPath(), "blitztext-conversation-smoke-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(temp);
 try

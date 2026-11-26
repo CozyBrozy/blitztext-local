@@ -19,6 +19,7 @@ public partial class ConversationWindow : Window
     private ConversationTranscriptFile? transcript;
     private CancellationTokenSource? stopPolling;
     private Task? liveTask;
+    private SpeakerJob? speakerJob;
     private bool busy;
     private bool processingOnly;
     private DateTimeOffset started;
@@ -46,6 +47,7 @@ public partial class ConversationWindow : Window
         var mic = AudioRecorder.AvailableDevices().FirstOrDefault(d => d.Index == settings.AudioInputDeviceNumber)?.Name;
         var output = ConversationRecorder.Outputs().FirstOrDefault(d => d.Id == settings.ConversationOutputDeviceId)?.Name;
         SetDevices(mic ?? "Nicht verfügbar", output ?? "Nicht verfügbar");
+        RefreshHistory();
         if (App.CudaStartupError is { } cudaError) StatusText.Text = cudaError;
     }
     private async void Record_Click(object sender, RoutedEventArgs e)
@@ -73,6 +75,10 @@ public partial class ConversationWindow : Window
                 busy = true;
                 processingOnly = false;
                 captureFailure = null;
+                speakerJob = null;
+                ReviewPanel.IsEnabled = false;
+                ReviewPanel.IsExpanded = false;
+                TurnBox.ItemsSource = null;
                 TranscriptBox.Clear();
                 SavedText.Text = "";
                 SetTranscriptLink(null);
@@ -156,6 +162,7 @@ public partial class ConversationWindow : Window
             Cleanup(failed.DirectoryPath);
         }
         busy = false;
+        ReviewPanel.IsEnabled = true;
         release();
         StatusText.Text = "Aufnahme konnte nicht starten: " + error.Message;
     }
@@ -163,7 +170,7 @@ public partial class ConversationWindow : Window
     {
         processingOnly = true;
         var finished = recorder!;
-        var completed = false;
+        var baselineComplete = false;
         if (transcript is not null) transcript.CurrentStatus = "Verarbeitung läuft";
         stopPolling?.Cancel();
         try
@@ -173,9 +180,20 @@ public partial class ConversationWindow : Window
             if (liveTask is not null) await liveTask;
             if (captureFailure is not null) throw new IOException(captureFailure);
             if (worker is not null) await Task.Run(() => worker.FinishAsync());
-            completed = true;
-            StatusText.Text = "Fertig. Transkript gespeichert.";
-            SetTranscriptLink(transcript?.Path);
+            baselineComplete = true;
+            timer.Stop();
+            SetTranscriptLink(transcript!.Path);
+            StatusText.Text = "Transkript gespeichert. Sprecher im Computerton werden lokal zugeordnet ...";
+            speakerJob = SpeakerJobs.Prepare(finished.DirectoryPath, transcript);
+            ShowJob(await Task.Run(() => SpeakerJobs.RunAsync(finished.DirectoryPath)));
+            StatusText.Text = "Fertig. Transkript mit Sprecherzuordnung gespeichert.";
+        }
+        catch (Exception ex) when (baselineComplete)
+        {
+            StatusText.Text = "Sprecherzuordnung offen: " + ex.Message;
+            SavedText.Text = "Originaltranskript und Audios liegen unter " + finished.DirectoryPath +
+                (speakerJob is null ? "." : ". Unter Gespräche und Sprecher prüfen erneut versuchen.");
+            AppLog.Write("Sprecherzuordnung offen: " + ex.Message);
         }
         catch (Exception ex)
         {
@@ -191,13 +209,14 @@ public partial class ConversationWindow : Window
             recorder = null;
             timer.Stop();
             finished.Dispose();
-            if (completed) Cleanup(finished.DirectoryPath);
+            ReviewPanel.IsEnabled = true;
+            RefreshHistory();
             stopPolling?.Dispose();
             stopPolling = null;
             liveTask = null;
             busy = false;
-            RenameButton.IsEnabled = transcript is not null && File.Exists(transcript.Path);
-            if (RenameButton.IsEnabled) SetTranscriptLink(transcript!.Path);
+            RenameButton.IsEnabled = File.Exists(speakerJob?.TranscriptPath ?? transcript?.Path);
+            if (RenameButton.IsEnabled) SetTranscriptLink(speakerJob?.TranscriptPath ?? transcript!.Path);
             release();
             RecordButton.Content = "Gespräch starten";
         }
@@ -215,17 +234,95 @@ public partial class ConversationWindow : Window
     {
         if (!string.IsNullOrWhiteSpace(TranscriptBox.Text)) System.Windows.Clipboard.SetText(TranscriptBox.Text);
     }
-    private void Rename_Click(object sender, RoutedEventArgs e)
+    private async void Rename_Click(object sender, RoutedEventArgs e)
     {
-        if (busy || transcript is null) return;
+        if (busy || (speakerJob is null && transcript is null)) return;
+        SetReviewBusy(true);
         try
         {
-            transcript.Rename(TranscriptTitleBox.Text);
-            SetTranscriptLink(transcript.Path);
-            TranscriptTitleBox.Text = Path.GetFileNameWithoutExtension(transcript.Path);
+            if (speakerJob is not null)
+            {
+                speakerJob = await SpeakerJobs.RenameAsync(speakerJob, TranscriptTitleBox.Text);
+                SetTranscriptLink(speakerJob.TranscriptPath);
+                RefreshHistory();
+            }
+            else
+            {
+                transcript!.Rename(TranscriptTitleBox.Text);
+                SetTranscriptLink(transcript.Path);
+            }
+            TranscriptTitleBox.Text = Path.GetFileNameWithoutExtension(savedTranscriptPath);
             StatusText.Text = "Transkriptname gespeichert.";
         }
         catch (Exception ex) { StatusText.Text = "Name konnte nicht gespeichert werden: " + ex.Message; }
+        finally { SetReviewBusy(false); }
+    }
+
+    private void RefreshHistory()
+    {
+        var jobs = SpeakerJobs.List();
+        HistoryBox.ItemsSource = jobs;
+        HistoryBox.SelectedItem = jobs.FirstOrDefault(j => j.Directory == speakerJob?.Directory) ?? jobs.FirstOrDefault();
+    }
+    private void History_Opened(object sender, EventArgs e) => RefreshHistory();
+    private void ShowJob(SpeakerJob job)
+    {
+        speakerJob = job;
+        transcript = null;
+        SetTranscriptLink(job.TranscriptPath);
+        TranscriptTitleBox.Text = Path.GetFileNameWithoutExtension(job.TranscriptPath);
+        TranscriptBox.Text = ConversationFormatter.Format(job.Complete ? job.Turns! : job.Baseline);
+        TurnBox.ItemsSource = (job.Complete ? job.Turns! : []).Select(e =>
+            $"{(int)e.Start.TotalHours:00}:{e.Start.Minutes:00}:{e.Start.Seconds:00}  {e.Source}: {e.Text}").ToArray();
+        TurnBox.SelectedIndex = Array.FindIndex(job.Turns ?? [], e => e.Source != "Du");
+        SavedText.Text = "";
+        RenameButton.IsEnabled = true;
+    }
+    private void SetReviewBusy(bool value)
+    {
+        busy = value;
+        ReviewPanel.IsEnabled = RecordButton.IsEnabled = !value;
+        RenameButton.IsEnabled = !value && (speakerJob is not null || transcript is not null);
+    }
+    private async void Review_Click(object sender, RoutedEventArgs e)
+    {
+        if (busy || HistoryBox.SelectedItem is not SpeakerJobInfo selected) return;
+        SetReviewBusy(true);
+        try
+        {
+            StatusText.Text = "Gespräch wird geöffnet. Ausstehende Sprecherzuordnung läuft lokal ...";
+            ShowJob(await Task.Run(() => SpeakerJobs.RunAsync(selected.Directory)));
+            StatusText.Text = "Gespräch zur Prüfung geöffnet.";
+        }
+        catch (Exception ex)
+        {
+            try { ShowJob(await Task.Run(() => SpeakerJobs.Snapshot(selected.Directory))); }
+            catch (Exception readError) { AppLog.Write("Gespräch nicht lesbar: " + readError.Message); }
+            StatusText.Text = "Sprecherzuordnung offen: " + ex.Message;
+        }
+        finally { SetReviewBusy(false); }
+    }
+    private void Turn_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        var index = TurnBox.SelectedIndex;
+        var source = index >= 0 && speakerJob?.Turns is { } turns && index < turns.Length ? turns[index].Source : null;
+        TurnButton.IsEnabled = source is not null && source != "Du";
+        SpeakerButton.IsEnabled = TurnButton.IsEnabled && source is not ("Nicht zugeordnet" or "Sprecher unklar" or "Überlappung" or "Andere Teilnehmer");
+        SpeakerNameBox.Text = source ?? "";
+    }
+    private async void Turn_Click(object sender, RoutedEventArgs e) => await EditSpeakerAsync(false);
+    private async void Speaker_Click(object sender, RoutedEventArgs e) => await EditSpeakerAsync(true);
+    private async Task EditSpeakerAsync(bool all)
+    {
+        if (busy || speakerJob is null || TurnBox.SelectedIndex < 0) return;
+        SetReviewBusy(true);
+        try
+        {
+            ShowJob(await SpeakerJobs.EditAsync(speakerJob, TurnBox.SelectedIndex, SpeakerNameBox.Text, all));
+            StatusText.Text = "Sprecherzuordnung gespeichert.";
+        }
+        catch (Exception ex) { StatusText.Text = "Änderung konnte nicht gespeichert werden: " + ex.Message; }
+        finally { SetReviewBusy(false); }
     }
     private void SetDevices(string microphone, string output) =>
         DevicesText.Text = $"Mikrofon: {microphone}{Environment.NewLine}Computerton: {output}";

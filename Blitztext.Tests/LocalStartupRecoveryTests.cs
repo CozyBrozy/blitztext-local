@@ -62,10 +62,35 @@ public sealed class LocalStartupRecoveryTests : IDisposable
     public async Task AReserveWithMissingSettingsDoesNotFallBackToDefaults()
     {
         Directory.CreateDirectory(Reserve);
+        await File.WriteAllBytesAsync(Path.Combine(Reserve, ModelName), VerifiedModel);
         var error = await Assert.ThrowsAsync<FileNotFoundException>(
             () => CreateRecovery().LoadSettingsAsync(new SettingsStore(SettingsPath)));
         Assert.Equal(Path.Combine(Reserve, "settings.json"), error.FileName);
         Assert.False(File.Exists(SettingsPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmptyOrDiarizationOnlyReserveAllowsFirstCpuStartup(bool hasDiarization)
+    {
+        Directory.CreateDirectory(Reserve);
+        if (hasDiarization)
+        {
+            var tools = Directory.CreateDirectory(Path.Combine(Reserve, "SpeakerDiarization"));
+            await File.WriteAllTextAsync(Path.Combine(tools.FullName, "active.json"), "{}");
+        }
+        var recovery = CreateRecovery();
+
+        var (settings, restored) = await recovery.LoadSettingsAsync(new SettingsStore(SettingsPath));
+        var selection = LocalWhisperModels.Resolve(settings, Models);
+
+        Assert.False(restored);
+        Assert.False(settings.LocalWhisperRequireCuda);
+        Assert.Equal("ggml-small.bin", Path.GetFileName(selection.DictationPath));
+        Assert.Equal("ggml-base.bin", Path.GetFileName(selection.ConversationPath));
+        var error = await Assert.ThrowsAsync<FileNotFoundException>(() => recovery.RestoreOrValidateModelAsync(selection.DictationPath));
+        Assert.Equal(selection.DictationPath, error.FileName);
     }
 
     [Fact]
@@ -112,6 +137,63 @@ public sealed class LocalStartupRecoveryTests : IDisposable
         Assert.Equal(restored, saved.RootElement.GetProperty("LocalWhisperRequireCuda").GetBoolean());
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IncompleteQualityReserveAndEmptySelectionDoNotStartSmallerModels(bool backupExists)
+    {
+        Directory.CreateDirectory(Reserve);
+        await File.WriteAllBytesAsync(Path.Combine(Reserve, ModelName), VerifiedModel);
+        if (backupExists) await File.WriteAllTextAsync(Path.Combine(Reserve, "settings.json"), "{}");
+        var store = new SettingsStore(SettingsPath);
+        await store.SaveAsync(new AppSettings());
+
+        var error = await Record.ExceptionAsync(() => CreateRecovery().LoadSettingsAsync(store));
+
+        Assert.True(error is FileNotFoundException or InvalidDataException);
+    }
+
+    [Theory]
+    [InlineData("", true, true)]
+    [InlineData(",\"LocalWhisperRequireCuda\":false", false, false)]
+    public async Task FullModelRepairsMissingCudaPreferenceButRespectsExplicitCpu(string cudaProperty, bool requireCuda, bool restored)
+    {
+        Directory.CreateDirectory(Reserve);
+        await new SettingsStore(Path.Combine(Reserve, "settings.json")).SaveAsync(new AppSettings
+        {
+            LocalWhisperModelFile = ModelName, LocalWhisperRequireCuda = true
+        });
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+        await File.WriteAllTextAsync(SettingsPath, "{\"LocalWhisperModelFile\":\"" + ModelName + "\"" + cudaProperty + "}");
+
+        var (settings, changed) = await CreateRecovery().LoadSettingsAsync(new SettingsStore(SettingsPath));
+
+        Assert.Equal(restored, changed);
+        Assert.Equal(requireCuda, settings.LocalWhisperRequireCuda);
+        Assert.Equal(requireCuda, (await new SettingsStore(SettingsPath).LoadAsync()).LocalWhisperRequireCuda);
+    }
+
+    [Fact]
+    public async Task DialogSaveAfterExternalModelSelectionPreservesQualityAtNextStartup()
+    {
+        var store = new SettingsStore(SettingsPath);
+        var dialog = new AppSettings { Language = "fr" };
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+        await File.WriteAllTextAsync(SettingsPath, """
+            {"LocalWhisperModelFile":"ggml-large-v3.bin","LocalWhisperRequireCuda":true,"FutureSetting":123}
+            """);
+
+        await store.SaveDialogAsync(dialog);
+        var (settings, restored) = await CreateRecovery().LoadSettingsAsync(new SettingsStore(SettingsPath));
+
+        Assert.False(restored);
+        Assert.Equal("fr", settings.Language);
+        Assert.True(settings.LocalWhisperRequireCuda);
+        Assert.Equal(ModelName, settings.LocalWhisperModelFile);
+        using var document = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(SettingsPath));
+        Assert.Equal(123, document.RootElement.GetProperty("FutureSetting").GetInt32());
+    }
 
     private LocalStartupRecovery CreateRecovery() =>
         new(Reserve, new Dictionary<string, (long, string)>

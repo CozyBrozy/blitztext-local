@@ -27,4 +27,6 @@ INSTALLATION.json
 *.recovery.json
 *.before-cuda-*
 recovery/
+speaker-jobs/
+*.onnx
 *.before-turns-*.bak

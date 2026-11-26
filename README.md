@@ -22,7 +22,7 @@ Windows 11 x64 mit AVX2, Mikrofon; Visual C++ x64 Runtime wird benoetigt. Bei de
 
 **Diktieren:** Blitztext Lokal ueber Startmenue starten, Einstellungen schliessen, Textfeld fokussieren. Strg+Umschalt+Leertaste startet und stoppt die Mikrofonaufnahme. Das Ergebnis wird eingefuegt.
 
-**Gespraech:** In den Einstellungen Mikrofon und passende Computer-Audioausgabe waehlen, Gespraechsmodus oeffnen. Du bezeichnet das Mikrofon, Andere Teilnehmer die gemeinsame Computerquelle. Neue Textabschnitte erscheinen mit naeherungsweisen Zeitstempeln und werden laufend in einer Markdown-Datei gespeichert. Stoppen ergaenzt den Rest. Keine individuelle Sprechererkennung, kein automatisches Einfuegen des Gespraechs.
+**Gespräch aufnehmen.** Im Gesprächsmodus Mikrofon und Computer-Ausgabe wählen. Live erscheint die eigene Spur als „Du“, der Computerton als „Andere Teilnehmer“. Blitztext speichert den Text laufend mit Zeitstempeln. Nach dem Stoppen ordnet die lokale Sprechererkennung Beiträge im Computerton „Sprecher 1“, „Sprecher 2“ usw. zu. Unter **Gespräche und Sprecher prüfen** lassen sich Sprecher benennen und einzelne Beiträge korrigieren.
 
 Teams kann ein anderes Ausgabegeraet als Windows verwenden. Das ausgewaehlte Geraet muss die Stimmen wirklich wiedergeben. Kopfhörer verhindern moeglichst, dass der Computerton auch im Mikrofon landet.
 
@@ -50,4 +50,4 @@ Persoenliche Einstellungen, Audios, Transkripte und Wiederaufnahmestaende gehoer
 
 Eigenstaendige Anpassung von [echobrain-de/blitztext](https://github.com/echobrain-de/blitztext), inspiriert von [Christoph Magnussen / Blackboat](https://github.com/cmagnussen/blitztext-app). Keine offizielle Blackboat-Windows-Version. MIT-Lizenz und Herkunftshinweise bleiben erhalten: [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-35 automatisierte Tests sowie synthetische lokale CPU-/CUDA-Tests bestanden. Wiederaufnahme eines abgeschlossenen Verarbeitungslaufs war ohne Dopplungen und mit identischem Ausgabehash erfolgreich. Reale Mikrofon- und Meetingtests muss der jeweilige Benutzer mit seinen Geraeten durchfuehren.
+82 automatisierte Tests bestanden. Im lokalen Test mit zwei synthetischen Stimmen erkannte Blitztext die Sprecherfolge 1, 2, 1 im gespeicherten Markdown. Für die Transkription lief Full Whisper large-v3 auf CUDA, für die Sprecherzuordnung die lokale CPU. Die Zuverlässigkeit in echten Meetings hängt unter anderem von der Tonqualität und gleichzeitigem Sprechen ab.

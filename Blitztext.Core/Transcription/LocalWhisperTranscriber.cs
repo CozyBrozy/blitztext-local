@@ -33,8 +33,16 @@ public sealed class LocalWhisperTranscriber(string modelPath, bool requireCuda =
 
     public async Task<string> TranscribeAsync(string audioPath, string language, CancellationToken cancellationToken)
         => string.Join(" ", (await TranscribeSegmentsAsync(audioPath, language, cancellationToken)).Select(s => s.Text));
-    public async Task<IReadOnlyList<TranscriptionSegment>> TranscribeSegmentsAsync(
+    public Task<IReadOnlyList<TranscriptionSegment>> TranscribeSegmentsAsync(
         string audioPath, string language, CancellationToken cancellationToken)
+        => TranscribeSegmentsAsync(audioPath, language, cancellationToken, wordTimes: false);
+
+    public Task<IReadOnlyList<TranscriptionSegment>> TranscribeTimedSegmentsAsync(
+        string audioPath, string language, CancellationToken cancellationToken)
+        => TranscribeSegmentsAsync(audioPath, language, cancellationToken, wordTimes: true);
+
+    private async Task<IReadOnlyList<TranscriptionSegment>> TranscribeSegmentsAsync(
+        string audioPath, string language, CancellationToken cancellationToken, bool wordTimes)
     {
         await gate.WaitAsync(cancellationToken);
         try
@@ -52,6 +60,7 @@ public sealed class LocalWhisperTranscriber(string modelPath, bool requireCuda =
                 var builder = factory.CreateBuilder()
                     .WithLanguage(string.IsNullOrWhiteSpace(language) ? "auto" : language);
                 var cudaBackend = 0;
+                if (wordTimes) builder.WithTokenTimestamps();
                 using var backendLog = requireCuda ? LogProvider.AddLogger((_, message) =>
                 {
                     // Whisper.cpp in Whisper.net 1.9.1 initializes its GPU backend before the encoder.
@@ -70,7 +79,10 @@ public sealed class LocalWhisperTranscriber(string modelPath, bool requireCuda =
                 {
                     await foreach (var segment in processor.ProcessAsync(audio, cancellationToken))
                         if (!string.IsNullOrWhiteSpace(segment.Text))
-                            segments.Add(new(segment.Start, segment.End, segment.Text.Trim()));
+                            segments.Add(new(segment.Start, segment.End, segment.Text.Trim())
+                            {
+                                Words = wordTimes ? WhisperWordTiming.Read(segment) : null
+                            });
                 }
                 catch (WhisperProcessingException ex) when (requireCuda && Volatile.Read(ref cudaBackend) != 1)
                 {

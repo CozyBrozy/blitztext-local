@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 using Blitztext.Core;
 
 namespace Blitztext.Core.Settings;
@@ -30,7 +31,35 @@ public sealed class SettingsStore(string? settingsPath = null)
         catch (DirectoryNotFoundException) { return new AppSettings(); }
     }
 
-    public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
+    internal static AppSettings Deserialize(JsonObject json) =>
+        Normalize(json.Deserialize<AppSettings>(JsonOptions)!);
+
+    // The dialog does not own the model selection. Keep the current on-disk
+    // selection when a quality setup ran after the dialog was opened.
+    public async Task SaveDialogAsync(AppSettings settings)
+    {
+        JsonObject json;
+        try
+        {
+            await using var stream = File.OpenRead(SettingsPath);
+            json = await JsonNode.ParseAsync(stream) as JsonObject
+                ?? throw new InvalidDataException("Blitztext-Einstellungen enthalten kein JSON-Objekt.");
+        }
+        catch (FileNotFoundException) { await SaveAsync(settings); return; }
+        catch (DirectoryNotFoundException) { await SaveAsync(settings); return; }
+
+        var edited = JsonSerializer.SerializeToNode(settings, JsonOptions)!.AsObject();
+        foreach (var key in new[] { nameof(settings.Language), nameof(settings.ConversationOutputDeviceId),
+            nameof(settings.AudioInputDeviceNumber), nameof(settings.WorkflowHotkeys), nameof(settings.AutoPaste),
+            nameof(settings.HotkeyMode) })
+            json[key] = edited[key]?.DeepClone();
+        await WriteAsync(json, CancellationToken.None);
+    }
+
+    public Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default) =>
+        WriteAsync(Normalize(settings), cancellationToken);
+
+    private async Task WriteAsync<T>(T value, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var destination = Path.GetFullPath(SettingsPath);
@@ -40,7 +69,7 @@ public sealed class SettingsStore(string? settingsPath = null)
         {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                await JsonSerializer.SerializeAsync(stream, Normalize(settings), JsonOptions, cancellationToken);
+                await JsonSerializer.SerializeAsync(stream, value, JsonOptions, cancellationToken);
                 await stream.FlushAsync(cancellationToken);
             }
             cancellationToken.ThrowIfCancellationRequested();

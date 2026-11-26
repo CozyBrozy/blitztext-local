@@ -89,7 +89,8 @@ if ($VerifyOnly) {
     if (-not (Test-Path -LiteralPath $appPath)) { throw "Installierte App fehlt: $appPath" }
     foreach ($model in $models) { Assert-Hash (Join-Path $modelDirectory $model.file) $model.sha256 }
     Assert-Hash (Join-Path $InstallDirectory $speechDetector.File) $speechDetector.Hash
-    Write-Output 'OK: App, Basismodelle, Sprachfilter und native Laufzeit geprueft. CUDA separat nach GPU.md testen.'
+    & (Join-Path $InstallDirectory 'scripts/Install-SpeakerDiarization.ps1') -VerifyOnly
+    Write-Output 'OK: App, Basismodelle, Sprachfilter, Sprechererkennung und native Laufzeit geprueft. CUDA separat nach GPU.md testen.'
     return
 }
 $running = Get-Process -Name Blitztext.Windows -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $appPath }
@@ -126,6 +127,7 @@ if ($FromSource -or -not (Test-Path -LiteralPath (Join-Path $publish 'Blitztext.
     } finally { Pop-Location }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $publish 'Blitztext.Windows.exe'))) { throw 'Keine installierbare App vorhanden.' }
+& (Join-Path $publish 'scripts/Install-SpeakerDiarization.ps1')
 $detectorCache = Join-Path $buildDirectory $speechDetector.File
 $installedDetector = Join-Path $InstallDirectory $speechDetector.File
 if (Test-Path -LiteralPath $installedDetector -PathType Leaf) {

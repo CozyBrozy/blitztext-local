@@ -11,4 +11,4 @@ Aktueller Stand: [README.md](README.md), Einrichtung durch KI: [ANLEITUNG.md](AN
 
 `ConversationFormatter` fasst chronologisch aufeinanderfolgende Segmente derselben Quelle zu Sprecherbloecken zusammen. Der erste Beginn und das spaeteste Ende bilden den Zeitbereich. Sprecherwechsel und Ueberlappungen bleiben erhalten; spaeter eintreffende andere Quellen koennen beim erneuten Rendern einen bisherigen Block teilen. Rohsegmente werden nicht zusammengelegt oder entfernt.
 
-35 Tests bestanden. CUDA wurde mit synthetischer Sprache und unveraendertem large-v3 auf RTX 500 Ada Laptop 4 GB geprueft. Messwerte im README sind Beispiele, keine allgemeine Echtzeitgarantie. Ein echter Hardware-Aufnahmetest bleibt beim Benutzer. Keine individuellen Sprecher-IDs innerhalb des Computertons.
+Für neue Gespräche erfasst Whisper Wortzeitstempel im Computerton. Nach dem Stoppen verarbeitet sherpa-onnx den vollständigen Computerton auf der CPU. `SpeakerAttribution` verbindet Zeitintervalle und Text. `SpeakerJobs` sichert den Ursprungsstand und veröffentlicht das Ergebnis atomar. `tools/SpeakerDiarization/Test-Synthetic.ps1` prüft die Sprecherfolge A/B/A mit synthetischen Stimmen.

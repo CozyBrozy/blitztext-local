@@ -77,6 +77,7 @@ public partial class App : System.Windows.Application
             trayController = new TrayController(settings, store, runner, new ConversationProcessor(conversationTranscriber));
             var background = e.Args.Contains("--background");
             trayController.Start(background);
+            _ = Task.Run(() => Platform.SpeakerJobs.ResumeAsync());
             if (background && showWhenReady) trayController.ShowSettings();
         }
         catch (Exception ex)

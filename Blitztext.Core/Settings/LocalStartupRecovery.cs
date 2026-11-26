@@ -22,20 +22,29 @@ public sealed class LocalStartupRecovery(
 
     public async Task<(AppSettings Settings, bool Restored)> LoadSettingsAsync(SettingsStore store)
     {
-        using var current = TryOpenRead(store.SettingsPath);
-        var settings = current is null ? null : await store.LoadAsync();
-        if (!string.IsNullOrWhiteSpace(settings?.LocalWhisperModelFile)) return (settings!, false);
+        JsonObject? json;
+        using (var current = TryOpenRead(store.SettingsPath))
+            json = current is null ? null : await ReadSettingsObjectAsync(current, store.SettingsPath);
+        var settings = json is null ? null : SettingsStore.Deserialize(json);
+        var selected = settings?.LocalWhisperModelFile?.Trim();
+        if (!string.IsNullOrEmpty(selected) &&
+            (selected != FullModelName || json!.ContainsKey(nameof(AppSettings.LocalWhisperRequireCuda))))
+            return (settings!, false);
 
         var backupPath = Path.Combine(reserveDirectory, "settings.json");
         using var backup = TryOpenRead(backupPath);
         if (backup is null)
         {
-            if (settings is not null) return (settings, false);
-            if (!Directory.Exists(reserveDirectory)) return (await store.LoadAsync(), false);
+            if (settings is not null && (!string.IsNullOrEmpty(selected) || !File.Exists(Path.Combine(reserveDirectory, FullModelName))))
+                return (settings, false);
+            if (!HasReservedWhisperModel()) return (settings ?? new AppSettings(), false);
             throw new FileNotFoundException("Gesicherte Blitztext-Einstellungen fehlen: " + backupPath, backupPath);
         }
 
-        var backupSettings = await ReadBackupSettingsAsync(backup, backupPath);
+        var backupSettings = SettingsStore.Deserialize(await ReadSettingsObjectAsync(backup, backupPath));
+        if (string.IsNullOrWhiteSpace(backupSettings.LocalWhisperModelFile) &&
+            File.Exists(Path.Combine(reserveDirectory, FullModelName)) && string.IsNullOrEmpty(selected))
+            throw new InvalidDataException("Die Modellauswahl fehlt in der vorhandenen Whisper-Modellreserve: " + backupPath);
         if (settings is null)
         {
             backup.Position = 0;
@@ -46,30 +55,31 @@ public sealed class LocalStartupRecovery(
         if (!string.Equals(backupSettings.LocalWhisperModelFile?.Trim(), FullModelName, StringComparison.Ordinal))
             return (settings, false);
 
-        var json = await JsonNode.ParseAsync(current!) as JsonObject
-            ?? throw new InvalidDataException("Blitztext-Einstellungen enthalten kein JSON-Objekt: " + store.SettingsPath);
-        current!.Dispose();
         settings.LocalWhisperModelFile = FullModelName;
         settings.LocalWhisperRequireCuda = backupSettings.LocalWhisperRequireCuda;
-        json[nameof(AppSettings.LocalWhisperModelFile)] = settings.LocalWhisperModelFile;
+        json![nameof(AppSettings.LocalWhisperModelFile)] = settings.LocalWhisperModelFile;
         json[nameof(AppSettings.LocalWhisperRequireCuda)] = settings.LocalWhisperRequireCuda;
         using var updated = new MemoryStream(Encoding.UTF8.GetBytes(json.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
         await CopyAtomicallyAsync(updated, store.SettingsPath, overwrite: true);
         return (settings, true);
     }
 
-    private static async Task<AppSettings> ReadBackupSettingsAsync(FileStream backup, string path)
+    private bool HasReservedWhisperModel()
+    {
+        try { return Directory.EnumerateFiles(reserveDirectory, "ggml-*.bin", SearchOption.TopDirectoryOnly).Any(); }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    private static async Task<JsonObject> ReadSettingsObjectAsync(FileStream stream, string path)
     {
         try
         {
-            using var document = await JsonDocument.ParseAsync(backup);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-                throw new InvalidDataException("Gesicherte Blitztext-Einstellungen enthalten kein JSON-Objekt: " + path);
-            return await new SettingsStore(path).LoadAsync();
+            return await JsonNode.ParseAsync(stream) as JsonObject
+                ?? throw new InvalidDataException("Blitztext-Einstellungen enthalten kein JSON-Objekt: " + path);
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("Gesicherte Blitztext-Einstellungen sind ungültig: " + path, ex);
+            throw new InvalidDataException("Blitztext-Einstellungen sind ungültig: " + path, ex);
         }
     }
 
@@ -78,17 +88,17 @@ public sealed class LocalStartupRecovery(
     {
         var modelName = Path.GetFileName(modelPath);
         var models = verifiedModels ?? DefaultModels;
-        var canRestore = models.TryGetValue(modelName, out var expected) && Directory.Exists(reserveDirectory);
+        var knownModel = models.TryGetValue(modelName, out var expected);
+        var backupPath = Path.Combine(reserveDirectory, modelName);
         try
         {
             LocalWhisperModels.ValidateModel(modelPath);
-            if (canRestore && new FileInfo(modelPath).Length != expected.Length)
+            if (knownModel && new FileInfo(modelPath).Length != expected.Length)
                 throw new InvalidDataException("Lokales Whisper-Modell hat eine unerwartete Dateigröße: " + modelPath);
             return false;
         }
-        catch (Exception ex) when (canRestore && (ex is FileNotFoundException or DirectoryNotFoundException or InvalidDataException))
+        catch (Exception ex) when (knownModel && File.Exists(backupPath) && (ex is FileNotFoundException or DirectoryNotFoundException or InvalidDataException))
         {
-            var backupPath = Path.Combine(reserveDirectory, modelName);
             using var backup = TryOpenRead(backupPath)
                 ?? throw new FileNotFoundException("Lokales Whisper-Modell fehlt oder ist beschädigt. Keine Sicherung gefunden: " + backupPath, backupPath, ex);
             if (backup.Length != expected.Length ||

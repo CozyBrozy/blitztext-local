@@ -16,6 +16,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\Blitztext.ico" />
+    <Content Include="..\scripts\Install-SpeakerDiarization.ps1" Link="scripts\Install-SpeakerDiarization.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\tools\SpeakerDiarization\Program.cs;..\tools\SpeakerDiarization\SOURCES.txt"
+             Link="tools\SpeakerDiarization\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Blitztext.Core\Blitztext.Core.csproj" />
     <PackageReference Include="NAudio" Version="2.2.1" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />

@@ -3,10 +3,12 @@ namespace Blitztext.Core.Conversation;
 public sealed class ConversationTranscriptFile(string path, string header)
 {
     private readonly List<ConversationEntry> entries = [];
+    public IReadOnlyList<ConversationEntry> Entries => entries.AsReadOnly();
+    public string Header => header;
     public string Path { get; private set; } = path;
     public string CurrentStatus { get; set; } = "Aufnahme läuft";
     public string Text => ConversationFormatter.Format(entries);
-    public void Rename(string name)
+    public void Rename(string name, Action<string>? beforeMove = null)
     {
         name = name.Trim();
         if (name.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) name = name[..^3];
@@ -25,6 +27,8 @@ public sealed class ConversationTranscriptFile(string path, string header)
             var destination = System.IO.Path.Combine(directory, fileName);
             if (string.Equals(System.IO.Path.GetFullPath(Path), destination, StringComparison.OrdinalIgnoreCase))
                 return;
+            if (File.Exists(destination) || Directory.Exists(destination)) continue;
+            beforeMove?.Invoke(destination);
             try
             {
                 File.Move(Path, destination);
