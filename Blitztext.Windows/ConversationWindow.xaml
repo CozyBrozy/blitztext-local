@@ -7,6 +7,11 @@
   <StackPanel DockPanel.Dock="Top">
    <TextBlock Text="Gespräch aufnehmen" FontSize="26" FontWeight="SemiBold"/>
    <TextBlock x:Name="DevicesText" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
+   <WrapPanel Margin="0,8,0,0">
+    <Label Target="{Binding ElementName=SpeakerCountBox}" Content="Stimmen im Computerton" VerticalAlignment="Center" Padding="0,0,8,0"/>
+    <ComboBox x:Name="SpeakerCountBox" MinWidth="120" MaxDropDownHeight="220"
+     AutomationProperties.Name="Stimmen im Computerton" ToolTip="Nur Personen auf der Computer-Ausgabe zählen. Das eigene Mikrofon erscheint separat als Du."/>
+   </WrapPanel>
    <WrapPanel Margin="0,12,0,8">
     <Button x:Name="RecordButton" Content="Gespräch starten" Click="Record_Click" Style="{StaticResource Primary}" Margin="0,0,8,4"/>
     <Button Content="Transkript kopieren" Click="Copy_Click" Style="{StaticResource Action}" Margin="0,0,8,4"/>

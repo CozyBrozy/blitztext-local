@@ -31,6 +31,9 @@ public partial class ConversationWindow : Window
     public ConversationWindow(AppSettings settings, ConversationProcessor processor, Func<bool> acquire, Action release)
     {
         InitializeComponent();
+        SpeakerCountBox.Items.Add("Automatisch");
+        foreach (var count in Enumerable.Range(1, 32)) SpeakerCountBox.Items.Add(count);
+        SpeakerCountBox.SelectedIndex = 0;
         this.settings = settings;
         this.processor = processor;
         this.acquire = acquire;
@@ -168,6 +171,8 @@ public partial class ConversationWindow : Window
     }
     private async Task StopAsync()
     {
+        int? expectedSpeakerCount = SpeakerCountBox.SelectedItem as int?;
+        SpeakerCountBox.IsEnabled = false;
         processingOnly = true;
         var finished = recorder!;
         var baselineComplete = false;
@@ -184,9 +189,13 @@ public partial class ConversationWindow : Window
             timer.Stop();
             SetTranscriptLink(transcript!.Path);
             StatusText.Text = "Transkript gespeichert. Sprecher im Computerton werden lokal zugeordnet ...";
-            speakerJob = SpeakerJobs.Prepare(finished.DirectoryPath, transcript);
-            ShowJob(await Task.Run(() => SpeakerJobs.RunAsync(finished.DirectoryPath)));
-            StatusText.Text = "Fertig. Transkript mit Sprecherzuordnung gespeichert.";
+            speakerJob = SpeakerJobs.Prepare(finished.DirectoryPath, transcript, expectedSpeakerCount);
+            var result = await Task.Run(() => SpeakerJobs.RunAsync(finished.DirectoryPath));
+            ShowJob(result);
+            int speakers = result.Turns!.Select(t => t.Source).Distinct().Count(label =>
+                label.StartsWith("Sprecher ", StringComparison.Ordinal) && int.TryParse(label.AsSpan("Sprecher ".Length), out _));
+            var expected = expectedSpeakerCount.HasValue ? $" ({expectedSpeakerCount} vorgegeben)" : "";
+            StatusText.Text = $"Fertig. Erkannte Stimmen im Computerton: {speakers}{expected}. Transkript gespeichert.";
         }
         catch (Exception ex) when (baselineComplete)
         {
@@ -209,6 +218,8 @@ public partial class ConversationWindow : Window
             recorder = null;
             timer.Stop();
             finished.Dispose();
+            SpeakerCountBox.SelectedIndex = 0;
+            SpeakerCountBox.IsEnabled = true;
             ReviewPanel.IsEnabled = true;
             RefreshHistory();
             stopPolling?.Dispose();

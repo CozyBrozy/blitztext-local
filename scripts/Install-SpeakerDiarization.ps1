@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $ReserveRoot 'SpeakerDiarization'))
-$target = Join-Path $root 'v1'
+$target = Join-Path $root 'v2'
 $cache = Join-Path $root 'packages'
 $project = Join-Path $PSScriptRoot '../tools/SpeakerDiarization'
 $source = (Resolve-Path -LiteralPath (Join-Path $project 'Program.cs')).Path
@@ -88,7 +88,7 @@ try {
     if (!(Test-Installation $stage)) { throw 'Integritaetspruefung vor Installation fehlgeschlagen.' }
     if ([IO.Directory]::Exists($target)) {
         # Preserve the previous directory and roll back if promotion fails.
-        $previous = Join-Path $root ('v1.before-' + [guid]::NewGuid().ToString('N'))
+        $previous = Join-Path $root ('v2.before-' + [guid]::NewGuid().ToString('N'))
         [IO.Directory]::Move($target, $previous)
         try { [IO.Directory]::Move($stage, $target) }
         catch { [IO.Directory]::Move($previous, $target); throw }

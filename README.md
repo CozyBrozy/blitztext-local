@@ -24,6 +24,8 @@ Windows 11 x64 mit AVX2, Mikrofon; Visual C++ x64 Runtime wird benoetigt. Bei de
 
 **Gespräch aufnehmen.** Im Gesprächsmodus Mikrofon und Computer-Ausgabe wählen. Live erscheint die eigene Spur als „Du“, der Computerton als „Andere Teilnehmer“. Blitztext speichert den Text laufend mit Zeitstempeln. Nach dem Stoppen ordnet die lokale Sprechererkennung Beiträge im Computerton „Sprecher 1“, „Sprecher 2“ usw. zu. Unter **Gespräche und Sprecher prüfen** lassen sich Sprecher benennen und einzelne Beiträge korrigieren.
 
+Wenn die Besetzung bekannt ist, vor dem Stoppen **Stimmen im Computerton** wählen, beispielsweise **3** für einen Podcast mit drei Personen. **Automatisch** schätzt die Zahl aus der Aufnahme. Das Mikrofon wird separat als „Du“ geführt.
+
 Teams kann ein anderes Ausgabegeraet als Windows verwenden. Das ausgewaehlte Geraet muss die Stimmen wirklich wiedergeben. Kopfhörer verhindern moeglichst, dass der Computerton auch im Mikrofon landet.
 
 **Darstellung nach Sprecherwechsel:** Aufeinanderfolgende Abschnitte derselben Quelle werden zu einem Sprecherblock zusammengefasst. Zeit und Name erscheinen nur am Blockanfang; der Zeitbereich reicht vom ersten Beginn bis zum spaetesten Ende. Eine Unterbrechung durch die andere Quelle beginnt einen neuen Block. Das gilt fuer Live-Anzeige, Kopieren, gespeichertes Markdown und CLI-Wiederherstellung. Die Originalsegmente bleiben intern fuer korrekte zeitliche Einsortierung erhalten.
@@ -50,4 +52,4 @@ Persoenliche Einstellungen, Audios, Transkripte und Wiederaufnahmestaende gehoer
 
 Eigenstaendige Anpassung von [echobrain-de/blitztext](https://github.com/echobrain-de/blitztext), inspiriert von [Christoph Magnussen / Blackboat](https://github.com/cmagnussen/blitztext-app). Keine offizielle Blackboat-Windows-Version. MIT-Lizenz und Herkunftshinweise bleiben erhalten: [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-82 automatisierte Tests bestanden. Im lokalen Test mit zwei synthetischen Stimmen erkannte Blitztext die Sprecherfolge 1, 2, 1 im gespeicherten Markdown. Für die Transkription lief Full Whisper large-v3 auf CUDA, für die Sprecherzuordnung die lokale CPU. Die Zuverlässigkeit in echten Meetings hängt unter anderem von der Tonqualität und gleichzeitigem Sprechen ab.
+83 automatisierte Tests bestanden. In einem Ausschnitt mit drei Stimmen aus der [sherpa-onnx-Referenzaufnahme](https://k2-fsa.github.io/sherpa/onnx/speaker-diarization/models.html) ergab der lokale Test an vier bekannten Sprechstellen die Folge 1, 2, 3, 1 im gespeicherten Markdown. Die Zuverlässigkeit in Meetings hängt unter anderem von der Tonqualität und gleichzeitigem Sprechen ab.

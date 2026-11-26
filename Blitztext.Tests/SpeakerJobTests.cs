@@ -7,7 +7,7 @@ public sealed class SpeakerJobTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("blitztext-speaker-test-").FullName;
 
-    private async Task<SpeakerJob> Prepare()
+    private async Task<SpeakerJob> Prepare(int? expectedSpeakerCount = null)
     {
         var transcript = new ConversationTranscriptFile(Path.Combine(directory, "meeting.md"), "# Gespräch");
         await transcript.SaveAsync([
@@ -17,9 +17,9 @@ public sealed class SpeakerJobTests : IDisposable
         ], "Beendet");
         File.WriteAllBytes(Path.Combine(directory, "microphone.wav"), [1]);
         File.WriteAllBytes(Path.Combine(directory, "computer.wav"), [2]);
-        return SpeakerJobs.Prepare(directory, transcript);
+        return SpeakerJobs.Prepare(directory, transcript, expectedSpeakerCount);
     }
-    private static Task<IReadOnlyList<SpeakerInterval>> Detect(string _) =>
+    private static Task<IReadOnlyList<SpeakerInterval>> Detect(SpeakerJob _) =>
         Task.FromResult<IReadOnlyList<SpeakerInterval>>([new(1, 0, 2), new(1, 3, 4)]);
 
     [Fact]
@@ -33,11 +33,11 @@ public sealed class SpeakerJobTests : IDisposable
         Assert.True(File.Exists(Path.Combine(directory, "computer.wav")));
         Assert.True(File.Exists(Path.Combine(directory, "microphone.wav")));
         var calls = 0;
-        async Task<IReadOnlyList<SpeakerInterval>> Count(string folder)
+        async Task<IReadOnlyList<SpeakerInterval>> Count(SpeakerJob savedJob)
         {
             calls++;
             await Task.Yield();
-            return await Detect(folder);
+            return await Detect(savedJob);
         }
         var jobs = await Task.WhenAll(SpeakerJobs.RunAsync(directory, Count), SpeakerJobs.RunAsync(directory, Count));
         Assert.Equal(1, calls);
@@ -99,4 +99,20 @@ public sealed class SpeakerJobTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(directory, true);
+
+    [Fact]
+    public async Task KnownCountSurvivesRetryAndOnlyAppliesToComputer()
+    {
+        var job = await Prepare(3);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SpeakerJobs.RunAsync(directory, persisted =>
+        {
+            Assert.Equal(3, persisted.ExpectedSpeakerCount);
+            return Task.FromResult<IReadOnlyList<SpeakerInterval>>([new(4, 0, 4)]);
+        }));
+        Assert.True(File.Exists(Path.Combine(directory, "computer.wav")));
+        var result = await SpeakerJobs.RunAsync(directory, Detect);
+        Assert.Equal(3, result.ExpectedSpeakerCount);
+        Assert.Contains("Vorgegebene Sprecherzahl im Computerton: 3", File.ReadAllText(job.TranscriptPath));
+        Assert.Contains(result.Turns!, turn => turn.Source == "Du");
+    }
 }

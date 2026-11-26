@@ -69,12 +69,13 @@ internal static class Program
         throw new InvalidDataException("WAV data missing.");
     }
 
-    private static string Infer(float[] samples)
+    private static string Infer(float[] samples, int speakerCount, out int audibleSpeakers)
     {
+        audibleSpeakers = 0;
         var config = new Config {
             Segmentation = new Model {Path = "segmentation.onnx", Threads = 2, Provider = "cpu"},
             Embedding = new Model {Path = "embedding.onnx", Threads = 2, Provider = "cpu"},
-            Clusters = -1, Threshold = 0.5f, MinDurationOn = 0.3f, MinDurationOff = 0.5f
+            Clusters = speakerCount, Threshold = 0.8f, MinDurationOn = 0.3f, MinDurationOff = 0.5f
         };
         var engine = SherpaOnnxCreateOfflineSpeakerDiarization(ref config);
         if (engine == IntPtr.Zero) throw new InvalidOperationException("Speaker models could not be loaded.");
@@ -99,6 +100,7 @@ internal static class Program
                 json.AppendFormat(CultureInfo.InvariantCulture, "{{\"speaker\":{0},\"start\":{1:R},\"end\":{2:R}",
                     labels[segment.Speaker], segment.Start, end).Append('}');
             }
+            audibleSpeakers = labels.Count;
             return json.Append("]}").ToString();
         }
         finally
@@ -113,10 +115,25 @@ internal static class Program
     {
         try
         {
-            if (args.Length != 2) throw new ArgumentException("Usage: SpeakerDiarization.exe mono16k.wav new-output.json");
+            if (args.Length != 2 && args.Length != 3)
+                throw new ArgumentException("Usage: SpeakerDiarization.exe mono16k.wav new-output.json [speaker-count]");
+            int speakerCount = -1;
+            if (args.Length == 3 && (!int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out speakerCount)
+                || speakerCount < 1 || speakerCount > 32))
+                throw new ArgumentException("Speaker count must be between 1 and 32.");
             string input = Path.GetFullPath(args[0]), output = Path.GetFullPath(args[1]);
             Directory.SetCurrentDirectory(AppDomain.CurrentDomain.BaseDirectory);
-            string json = Infer(ReadSamples(input));
+            var samples = ReadSamples(input);
+            int observed;
+            string json = Infer(samples, speakerCount, out observed);
+            // Native clustering precedes the final activity filter. Some clusters produce no
+            // audible turns. Allow one finer split and only use it if the emitted count matches.
+            if (speakerCount > 1 && observed > 0 && observed < speakerCount)
+            {
+                int revisedCount;
+                string revised = Infer(samples, speakerCount + 2, out revisedCount);
+                if (revisedCount == speakerCount) json = revised;
+            }
             string temp = output + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

@@ -1,6 +1,7 @@
-# Synthetic two-voice A/B/A test for the installed offline engine. Uses no recording devices.
+# Synthetic returning speakers for the installed offline engine. Uses no recording devices.
 [CmdletBinding()]
-param([string]$Engine = (Join-Path $env:USERPROFILE 'BlitztextLocalReserve/SpeakerDiarization/v1/SpeakerDiarization.exe'))
+param([string]$Engine = (Join-Path $env:USERPROFILE 'BlitztextLocalReserve/SpeakerDiarization/v2/SpeakerDiarization.exe'),
+    [switch]$ThreeSpeakers)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Speech
 $synth = [System.Speech.Synthesis.SpeechSynthesizer]::new()
@@ -9,11 +10,11 @@ $folder = Join-Path $temporaryRoot ('blitztext-speaker-test-' + [guid]::NewGuid(
 $null = New-Item -ItemType Directory -Path $folder
 try {
     $names = @($synth.GetInstalledVoices() | Where-Object Enabled | ForEach-Object { $_.VoiceInfo.Name })
-    if ('Microsoft David Desktop' -notin $names -or 'Microsoft Zira Desktop' -notin $names) {
-        throw 'This repeatable speech test requires the Microsoft David Desktop and Microsoft Zira Desktop SAPI voices.'
-    }
+    $voices = if ($ThreeSpeakers) { 'Microsoft David Desktop','Microsoft Zira Desktop','Microsoft Mark','Microsoft David Desktop','Microsoft Zira Desktop' }
+        else { 'Microsoft David Desktop','Microsoft Zira Desktop','Microsoft David Desktop' }
+    foreach ($name in $voices) { if ($name -notin $names) { throw "SAPI voice missing: $name" } }
     $prompt = [System.Speech.Synthesis.PromptBuilder]::new()
-    foreach ($name in 'Microsoft David Desktop','Microsoft Zira Desktop','Microsoft David Desktop') {
+    foreach ($name in $voices) {
         $prompt.StartVoice($name)
         $prompt.AppendText('We should test the different voices in this meeting. Everyone has enough time to speak and answer questions. The next person will continue after this final sentence.')
         $prompt.EndVoice()
@@ -24,7 +25,9 @@ try {
     $synth.SetOutputToWaveFile($audio, [System.Speech.AudioFormat.SpeechAudioFormatInfo]::new(16000, 16, 1))
     $synth.Speak($prompt)
     $synth.SetOutputToNull()
-    & $Engine $audio $result
+    $arguments = @($audio, $result)
+    if ($ThreeSpeakers) { $arguments += '3' }
+    & $Engine @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Speaker inference failed.' }
     $data = Get-Content -LiteralPath $result -Raw | ConvertFrom-Json
     $changes = @()
@@ -32,8 +35,9 @@ try {
         if (!($turn.end -gt $turn.start -and $turn.start -ge 0)) { throw 'Invalid turn duration.' }
         if (!$changes.Count -or $changes[-1] -ne $turn.speaker) { $changes += $turn.speaker }
     }
-    if ($data.version -ne 1 -or ($changes -join ',') -ne '1,2,1') { throw 'Expected the speaker order A/B/A.' }
-    Write-Output "Synthetic A/B/A passed ($($data.turns.Count) speech intervals)."
+    $expectedOrder = if ($ThreeSpeakers) { '1,2,3,1,2' } else { '1,2,1' }
+    if ($data.version -ne 1 -or ($changes -join ',') -ne $expectedOrder) { throw "Expected $expectedOrder, got $($changes -join ',')." }
+    Write-Output "Synthetic $expectedOrder passed ($($data.turns.Count) speech intervals)."
 } finally {
     $synth.Dispose()
     if ([IO.Path]::GetDirectoryName($folder) -eq $temporaryRoot) { Remove-Item -LiteralPath $folder -Recurse -Force }

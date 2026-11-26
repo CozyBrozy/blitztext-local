@@ -9,7 +9,7 @@ namespace Blitztext.Windows.Platform;
 
 public sealed record SpeakerJob(string Directory, string TranscriptPath, string Header, ConversationEntry[] Baseline,
     string PublishedHash, ConversationEntry[]? Turns = null, bool NeedsPublish = false,
-    string? RenameTarget = null, int Revision = 0)
+    string? RenameTarget = null, int Revision = 0, int? ExpectedSpeakerCount = null)
 {
     public string DisplayName => Path.GetFileName(TranscriptPath);
     public bool Complete => Turns is not null && !NeedsPublish;
@@ -62,12 +62,14 @@ public static class SpeakerJobs
         IndexJob(job);
         return job;
     }
-    public static SpeakerJob Prepare(string directory, ConversationTranscriptFile transcript)
+    public static SpeakerJob Prepare(string directory, ConversationTranscriptFile transcript, int? expectedSpeakerCount = null)
     {
+        if (expectedSpeakerCount is < 1 or > 32) throw new ArgumentOutOfRangeException(nameof(expectedSpeakerCount));
         if (File.Exists(State(directory))) throw new IOException("Dieses Gespräch ist bereits vorgemerkt.");
         var baseline = File.ReadAllBytes(transcript.Path);
         Atomic(Path.Combine(directory, "baseline.md"), baseline);
-        return Save(new(directory, transcript.Path, transcript.Header, transcript.Entries.ToArray(), Hash(baseline)));
+        return Save(new(directory, transcript.Path, transcript.Header, transcript.Entries.ToArray(), Hash(baseline),
+            ExpectedSpeakerCount: expectedSpeakerCount));
     }
     private static SpeakerJob Read(string directory) =>
         (JsonSerializer.Deserialize<SpeakerJob>(File.ReadAllBytes(State(directory)), Json)
@@ -108,7 +110,7 @@ public static class SpeakerJobs
     public static SpeakerJob Snapshot(string directory) => Read(directory);
 
     public static async Task<SpeakerJob> RunAsync(string directory,
-        Func<string, Task<IReadOnlyList<SpeakerInterval>>>? detect = null)
+        Func<SpeakerJob, Task<IReadOnlyList<SpeakerInterval>>>? detect = null)
     {
         await Gate.WaitAsync().ConfigureAwait(false);
         try
@@ -123,7 +125,9 @@ public static class SpeakerJobs
             if (job.Turns is null)
             {
                 IReadOnlyList<SpeakerInterval> intervals = job.Baseline.Any(e => e.Source == "Andere Teilnehmer")
-                    ? await (detect ?? DetectAsync)(directory).ConfigureAwait(false) : [];
+                    ? await (detect ?? DetectAsync)(job).ConfigureAwait(false) : [];
+                if (job.ExpectedSpeakerCount is { } count && intervals.Any(t => t.Speaker > count))
+                    throw new InvalidDataException("Die Sprechererkennung hat die vorgegebene Sprecherzahl überschritten.");
                 var aligned = SpeakerAttribution.Align(job.Baseline, intervals);
                 job = Save(job with { Turns = aligned.ToArray(), NeedsPublish = true });
             }
@@ -131,10 +135,11 @@ public static class SpeakerJobs
         }
         finally { Gate.Release(); }
     }
-    private static async Task<IReadOnlyList<SpeakerInterval>> DetectAsync(string directory)
+    private static async Task<IReadOnlyList<SpeakerInterval>> DetectAsync(SpeakerJob job)
     {
+        var directory = job.Directory;
         var runner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "BlitztextLocalReserve", "SpeakerDiarization", "v1", "SpeakerDiarization.exe");
+            "BlitztextLocalReserve", "SpeakerDiarization", "v2", "SpeakerDiarization.exe");
         var installer = Path.Combine(AppContext.BaseDirectory, "scripts", "Install-SpeakerDiarization.ps1");
         var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PowerShell", "7", "pwsh.exe");
         var shell = File.Exists(powershell) ? powershell : "pwsh.exe";
@@ -145,7 +150,9 @@ public static class SpeakerJobs
         try
         {
             ConversationAudio.Normalize(Path.Combine(directory, "computer.wav"), normalized);
-            await RunToolAsync(runner, [normalized, output], Path.GetDirectoryName(runner)!, "Sprechererkennung").ConfigureAwait(false);
+            string[] arguments = job.ExpectedSpeakerCount is { } count
+                ? [normalized, output, count.ToString(System.Globalization.CultureInfo.InvariantCulture)] : [normalized, output];
+            await RunToolAsync(runner, arguments, Path.GetDirectoryName(runner)!, "Sprechererkennung").ConfigureAwait(false);
             var result = JsonSerializer.Deserialize<EngineResult>(File.ReadAllBytes(output), Json);
             if (result?.Version != 1 || result.Turns is null || result.Turns.Any(t =>
                     t.Speaker < 1 || !double.IsFinite(t.Start) || !double.IsFinite(t.End) || t.Start < 0 || t.End <= t.Start))
@@ -172,6 +179,7 @@ public static class SpeakerJobs
         var header = job.Header.Replace("Andere Teilnehmer: Computerton", "Computerton")
             .Replace("Keine individuelle Sprechererkennung.", job.Baseline.Any(e => e.Source == "Andere Teilnehmer")
                 ? "Automatische Sprecherzuordnung für den Computerton." : "Kein transkribierter Beitrag im Computerton.");
+        if (job.ExpectedSpeakerCount is { } count) header += $"\nVorgegebene Sprecherzahl im Computerton: {count}\n";
         var document = Encoding.UTF8.GetBytes(header + "\nStatus: Beendet\n\n" + ConversationFormatter.Format(job.Turns!));
         var expected = Hash(document);
         var actual = FileHash(job.TranscriptPath);

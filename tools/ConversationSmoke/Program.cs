@@ -3,9 +3,9 @@ using Blitztext.Core.Transcription;
 using Blitztext.Windows.Platform;
 using NAudio.Wave;
 
-if (args is ["--speakers", var model, var syntheticAudio])
+if (args is [("--speakers" or "--three-speakers"), var model, var syntheticAudio])
 {
-    await SpeakerConversationSmoke.RunAsync(model, syntheticAudio);
+    await SpeakerConversationSmoke.RunAsync(model, syntheticAudio, args[0] == "--three-speakers");
     return;
 }
 

@@ -58,6 +58,8 @@ Strg+Umschalt+Leertaste startet und stoppt Diktate. Fuer Gespraeche Mikrofon und
 
 Keine persoenlichen Einstellungen, Aufnahmen, Transkripte, Recovery-JSONs, Tokens oder Modelle committen. Bestehende Gespraeche erhalten. Die CLI-Wiederherstellung schreibt in eine neue Datei und behaelt die gesicherten Eingangsaudios.
 
+Bei bekannter Besetzung vor dem Stoppen unter **Stimmen im Computerton** die Anzahl für dieses Gespräch wählen. Für einen Podcast mit drei Stimmen die **3** wählen. Das eigene Mikrofon zählt separat. Bei unbekannter Besetzung **Automatisch** verwenden.
+
 Nach „Gespräch stoppen“ ordnet Blitztext den Wortzeitstempeln des Computertons lokale Sprecherkennungen zu. Die ONNX-Modelle für Sprecherwechsel und Stimmvergleich laufen auf der CPU. Die Namen gelten pro Gespräch. Unter **Gespräche und Sprecher prüfen** einen Beitrag auswählen. **Sprecher umbenennen** benennt alle zugehörigen Beiträge um, **Beitrag zuordnen** korrigiert nur den gewählten Absatz. Unklare Stellen und Überlappungen sind im Text gekennzeichnet, soweit sie erkannt wurden.
 
 Der Auftrag, die ursprüngliche Markdown-Fassung und die vorübergehend benötigten WAVs liegen unter `%LOCALAPPDATA%/BlitztextLocal/speaker-jobs`. Nach erfolgreicher Veröffentlichung des Ergebnisses räumt Blitztext die WAVs auf. Beim Start setzt es vorgemerkte Analysen fort. Im Gesprächsfenster lässt sich eine Analyse über **Öffnen / erneut versuchen** wiederholen. Nach einem Abbruch vor Fertigstellung des Live-Transkripts können die WAVs für die Wiederherstellung nach GPU.md genutzt werden.
